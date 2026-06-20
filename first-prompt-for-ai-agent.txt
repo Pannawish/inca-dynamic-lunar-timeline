@@ -1,0 +1,507 @@
+You are a senior full-stack JavaScript engineer. Build a production-quality project that calculates ages for approximately one million civil-registration records using a non-Gregorian local calendar.
+
+Do not begin coding immediately. First inspect the repository, existing files, screenshots, sample data, and README. Then create a concise implementation plan in `PLAN.md`. After that, implement the project completely and verify it with automated tests.
+
+# Project objective
+
+The application receives:
+
+1. `calendar.csv`
+   - A sequential calendar mapping generated from the local-calendar rules.
+   - Expected columns:
+     - `Seq`
+     - `Date`
+     - `Month`
+     - `Year`
+   - There is exactly one row per calendar day.
+   - `Seq` is the absolute day index and should increase continuously by 1.
+   - Month lengths vary from 28 to 31 days.
+   - A year may contain either 12 or 13 months.
+
+2. `civilregistration.csv`
+   - May contain around one million records.
+   - Expected columns:
+     - `id`
+     - `birth_dt`
+     - `dead_dt`
+   - Dates use the local format:
+     - `DD-MM-YYY`
+   - Example:
+     - `1000001,11-03-003,31-11-011`
+     - `1000002,08-10-002,01-02-015`
+     - `1000003,28-13-001,14-12-014`
+
+The application must calculate, for every person:
+
+- Age in actual elapsed days.
+- Age using the local year/month convention.
+- The original birth date.
+- The original death date.
+- Validation status and error details if a record is invalid.
+
+# Required output columns
+
+Each processed record should contain:
+
+- `id`
+- `birth_dt`
+- `dead_dt`
+- `birth_seq`
+- `death_seq`
+- `age_in_days`
+- `age_years`
+- `age_months`
+- `age_local_display`
+- `is_valid`
+- `error_message`
+
+Example `age_local_display`:
+
+- `8/8` means 8 local years and 8 local months.
+- `12/3` means 12 local years and 3 local months.
+
+# Important calendar rules
+
+The calendar is not Gregorian.
+
+- Each month has 28–31 days.
+- Each year has 12 or 13 months.
+- Do not use JavaScript `Date`, Gregorian calendar libraries, or assumptions such as 365 days per year.
+- All calculations must use the provided `calendar.csv`.
+- A date must be resolved by looking up the matching `(year, month, day)` row in the calendar.
+- Actual age in days must be calculated from sequence values.
+
+Use the convention:
+
+`age_in_days = death_seq - birth_seq`
+
+This must reproduce these sample results:
+
+- Birth `11-03-003`, death `31-11-011` → `3074` days
+- Birth `08-10-002`, death `01-02-015` → `4346` days
+- Birth `28-13-001`, death `14-12-014` → `4569` days
+
+# Local year/month age calculation
+
+Calculate completed local years first, then completed local months.
+
+The calendar may have 12 or 13 months in a year, so never assume a fixed number of months per year.
+
+Use anniversary-based calendar logic:
+
+1. Determine the largest whole number of local years that can be added to the birth date without passing the death date.
+2. From that local-year anniversary, determine the largest number of whole local months that can be added without passing the death date.
+3. Return the result as:
+   - `age_years`
+   - `age_months`
+   - `age_local_display = age_years + "/" + age_months`
+
+When moving a date to a year or month in which the same day number does not exist, use the final valid day of the target month.
+
+Important example from the assignment:
+
+- Birth `08-10-002`
+- Death `01-02-015`
+- Year 14 contains 12 months.
+- Therefore, the local age is `12 years and 3 months`, not `12 years and 4 months`.
+- If Year 14 contained 13 months, the age would instead be `12 years and 4 months`.
+
+Implement this through explicit calendar traversal or indexed calendar metadata. Do not approximate it by dividing the number of days.
+
+# Technical stack
+
+Use:
+
+- React
+- JavaScript
+- HTML
+- CSS
+- Node.js for large-file processing
+- Vite for the frontend
+- Express or a lightweight Node HTTP server where useful
+- Web Workers only where they improve UI responsiveness
+- Vitest for unit tests
+- React Testing Library for important UI behavior
+
+Do not use TypeScript unless the repository already uses it.
+
+# Large-file requirements
+
+The civil-registration file may contain approximately one million rows. The application must not load the entire raw CSV into browser memory and must not render all records into the DOM.
+
+Implement scalable processing:
+
+- Process CSV data as a stream in Node.js.
+- Use a streaming CSV parser.
+- Validate and calculate rows incrementally.
+- Process records in batches.
+- Keep memory usage bounded.
+- Never use `fs.readFileSync()` for the million-row civil-registration file.
+- Do not send all processed rows to the browser in one response.
+- Do not render one million HTML table rows.
+- Use backend pagination, filtering, and sorting.
+- Use a virtualized table for the visible results.
+- Display upload and processing progress.
+- Allow cancellation when practical.
+- Report the number of:
+  - processed rows
+  - valid rows
+  - invalid rows
+  - duplicate IDs
+  - birth dates not found
+  - death dates not found
+  - death-before-birth records
+
+For processed storage, use SQLite or another efficient local indexed store. SQLite is preferred.
+
+Suggested indexed columns:
+
+- `id`
+- `birth_year`
+- `birth_month`
+- `death_year`
+- `death_month`
+- `age_in_days`
+- `age_years`
+- `age_months`
+- `is_valid`
+
+Do not keep all processed results only in an in-memory JavaScript array.
+
+# Calendar indexing
+
+When `calendar.csv` is uploaded:
+
+1. Validate the required headers.
+2. Validate that `Seq` is numeric, unique, ordered, and continuous.
+3. Validate each `(Year, Month, Date)` combination is unique.
+4. Build efficient lookup structures:
+   - local date → sequence
+   - sequence → local date
+   - year → ordered months
+   - year/month → number of days
+   - year → number of months
+5. Detect malformed calendar rows and show useful errors.
+6. Reject civil-registration processing until a valid calendar has been loaded.
+
+The application should be able to use the existing complete sample calendar CSV in the repository as its demonstration dataset.
+
+# User interface
+
+Create a clean, readable, responsive web application.
+
+Main sections:
+
+## 1. Dataset setup
+
+Provide separate upload controls for:
+
+- `calendar.csv`
+- `civilregistration.csv`
+
+Show:
+
+- selected filename
+- file size
+- detected headers
+- row count when known
+- upload status
+- validation status
+- processing progress
+- clear/reset controls
+
+Support drag and drop.
+
+## 2. Summary dashboard
+
+After processing, show summary cards for:
+
+- total records
+- valid records
+- invalid records
+- average age in days
+- minimum age
+- maximum age
+- duplicate IDs
+- calendar date lookup failures
+
+## 3. Results table
+
+Display a virtualized, paginated table containing:
+
+- ID
+- Birth date
+- Death date
+- Age in days
+- Local age
+- Validation status
+- Error message
+
+Include sticky headers, readable numeric formatting, loading states, empty states, and error states.
+
+## 4. Full filtering
+
+Provide filters related to the assignment:
+
+- Search by exact or partial ID.
+- Valid records only / invalid records only / all.
+- Birth year range.
+- Birth month.
+- Birth day.
+- Death year range.
+- Death month.
+- Death day.
+- Age-in-days minimum and maximum.
+- Age-years minimum and maximum.
+- Age-months minimum and maximum.
+- People born in Month 13.
+- People who died in Month 13.
+- People whose lifespan crosses one or more 13-month years.
+- Specific validation error category.
+- Duplicate ID status.
+
+Filters must be executed efficiently on the backend or SQLite, not by downloading all records to the browser.
+
+Add:
+
+- Clear all filters.
+- Active-filter chips.
+- Sort controls.
+- Result count.
+- Page size selector.
+- URL query parameters for current filters where reasonable.
+
+## 5. Record-detail panel
+
+Clicking a row should open a detail panel showing:
+
+- Person ID.
+- Birth local date and sequence.
+- Death local date and sequence.
+- Age in days.
+- Completed local years.
+- Completed local months.
+- Year-by-year calendar information across the lifespan.
+- Which years contained 13 months.
+- A short explanation of how the age was calculated.
+
+Do not generate a huge day-by-day visualization for long lifespans.
+
+## 6. Export
+
+Allow exporting:
+
+- all valid processed records
+- all invalid records
+- the currently filtered result set
+
+Export as CSV using a streamed backend response.
+
+The exported CSV must preserve leading zeros in local dates such as `003`.
+
+# Validation rules
+
+Handle these errors clearly:
+
+- Missing required columns.
+- Empty ID.
+- Duplicate ID.
+- Invalid date format.
+- Invalid numeric date component.
+- Local date not found in the calendar.
+- Death date earlier than birth date.
+- Missing birth date.
+- Missing death date.
+- Unexpected extra columns.
+- Empty file.
+- Invalid or discontinuous calendar sequence.
+
+Do not let a single malformed civil-registration row stop the entire import. Store it as invalid and continue processing.
+
+# Architecture
+
+Use a clear structure such as:
+
+- `client/`
+  - React application
+  - components
+  - pages
+  - hooks
+  - services
+  - styles
+- `server/`
+  - routes
+  - CSV streaming services
+  - calendar indexing logic
+  - age calculation logic
+  - database layer
+  - export logic
+- `shared/`
+  - validation helpers
+  - constants
+- `tests/`
+- `sample-data/`
+
+Separate pure business logic from React components and HTTP routes.
+
+Core functions should be pure and independently testable, for example:
+
+- `parseLocalDate(value)`
+- `formatLocalDate(date)`
+- `buildCalendarIndex(rows)`
+- `getSequenceForDate(date, calendarIndex)`
+- `getDateForSequence(seq, calendarIndex)`
+- `getMonthsInYear(year, calendarIndex)`
+- `getDaysInMonth(year, month, calendarIndex)`
+- `addLocalYears(date, count, calendarIndex)`
+- `addLocalMonths(date, count, calendarIndex)`
+- `calculateAgeInDays(birthDate, deathDate, calendarIndex)`
+- `calculateLocalAge(birthDate, deathDate, calendarIndex)`
+- `validateCivilRecord(record, calendarIndex)`
+
+# API suggestions
+
+Implement endpoints similar to:
+
+- `POST /api/calendar/import`
+- `GET /api/calendar/status`
+- `POST /api/civil-registration/import`
+- `GET /api/import/:jobId/status`
+- `POST /api/import/:jobId/cancel`
+- `GET /api/records`
+- `GET /api/records/:id`
+- `GET /api/summary`
+- `GET /api/export`
+
+For `/api/records`, support query parameters for pagination, sorting, and every filter described above.
+
+Return consistent JSON:
+
+- `data`
+- `pagination`
+- `filters`
+- `error`
+
+# Testing requirements
+
+Create automated tests for:
+
+1. Parsing zero-padded dates.
+2. Looking up sequence numbers.
+3. Rejecting nonexistent local dates.
+4. Calculating elapsed days.
+5. Variable month lengths.
+6. Variable 12/13-month years.
+7. Anniversary adjustment when a target month has fewer days.
+8. Birth and death on the same day.
+9. Death before birth.
+10. Crossing a 13-month year.
+11. The three sample records:
+    - `11-03-003` to `31-11-011` = `3074` days and `8/8`
+    - `08-10-002` to `01-02-015` = `4346` days and `12/3`
+    - `28-13-001` to `14-12-014` = `4569` days and `12/11`
+12. CSV rows with malformed values.
+13. Pagination and filtering.
+14. Importing a generated large test file without unbounded memory growth.
+
+Add an integration test using the complete sample calendar CSV already present in the repository.
+
+# Performance targets
+
+The exact execution time depends on the machine, but the implementation should:
+
+- remain responsive during processing
+- avoid memory growth proportional to one million raw rows
+- insert records into SQLite in transactions and batches
+- use prepared statements
+- create indexes after bulk import when this is more efficient
+- expose progress regularly
+- avoid repeated calendar scans for each person
+- avoid O(number of lifespan days) work for each age calculation
+
+Prefer indexed year/month metadata and binary search or direct lookup where appropriate.
+
+# Documentation
+
+Create a detailed `README.md` containing:
+
+- project purpose
+- calendar assumptions
+- age formulas
+- setup instructions
+- development commands
+- production build commands
+- expected CSV formats
+- example rows
+- filtering instructions
+- export instructions
+- testing instructions
+- performance design
+- limitations
+- assumptions made
+
+Also create:
+
+- `.env.example`
+- sample calendar CSV
+- sample civil-registration CSV
+- a script that generates a synthetic civil-registration CSV with configurable row count, including an option for one million rows
+
+Example command:
+
+`npm run generate:sample -- --rows=1000000`
+
+# User experience and styling
+
+Use plain CSS or CSS Modules.
+
+The interface should be:
+
+- professional
+- responsive
+- keyboard accessible
+- readable on desktop and tablet
+- suitable for displaying large datasets
+- visually clear without unnecessary animation
+
+Include semantic HTML, labels, accessible error messages, focus states, and appropriate ARIA attributes.
+
+# Implementation constraints
+
+- Do not fabricate missing civil-registration data.
+- The user will provide the full CSV later.
+- Build the application so any conforming CSV can be uploaded.
+- Keep original uploaded files private to the local application.
+- Do not use an external cloud database.
+- Do not upload data to third-party services.
+- Do not use Gregorian date calculations.
+- Do not silently correct invalid records.
+- Preserve the original source values for auditing.
+- Avoid placeholder TODOs in core functionality.
+- Do not claim completion until tests pass.
+
+# Final workflow
+
+Perform the work in this order:
+
+1. Inspect the repository and source files.
+2. Write `PLAN.md`.
+3. Scaffold the client and server.
+4. Implement and test the pure calendar engine.
+5. Implement streamed CSV imports and SQLite storage.
+6. Implement API pagination, filtering, sorting, and export.
+7. Build the React interface.
+8. Add sample-data generation.
+9. Run unit, integration, and UI tests.
+10. Run lint and production build.
+11. Fix all errors.
+12. Update `README.md`.
+13. Give a final summary listing:
+    - files created
+    - architecture
+    - commands to run
+    - test results
+    - build results
+    - assumptions or unresolved ambiguities
+
+Before implementing the local year/month algorithm, document the exact interpretation in `PLAN.md`. Confirm that it reproduces all three assignment examples. If the examples and the written interpretation conflict, prioritize reproducing the assignment examples and clearly document the discrepancy.
